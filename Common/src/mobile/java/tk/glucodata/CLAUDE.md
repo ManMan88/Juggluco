@@ -4,7 +4,20 @@ Classes only in the phone app (`mobile` flavor). How screens are built (`Layout`
 
 Most classes here have a stub with the same name in `Common/src/wear/java/tk/glucodata/`. If shared code in `main` calls a new method, add it to the stub too. `main` guards most calls with `if(!isWearable)`, but both variants must still compile.
 
-## UI (safe to restyle)
+## New UI (`ui/`, checked on an emulator)
+
+`NewUi` lays `ui/Shell` over the graph: tabs Now, History, Statistics and More, pages (`Pages`, `Alarms`) and sheets. The older screens open on top of it. `UiLink` is the only door from `ui/` to the older classes. Rules without Android in them (`Readings`, `SensorState`, `ExtraRules`, `AapsEntry`, `AapsBoard`) have unit tests in `src/testMobile`. End-to-end tests are in `src/androidTestMobile`.
+
+**Data from AAPS** (`AapsReceiver`, off until the user turns it on; the receiver is disabled in the manifest until then):
+- `info.nightscout.androidaps.status` has `iob` and `cob` (-1 when unknown). AAPS 3 sends it when Samsung Tizen is on in Config Builder > Synchronization.
+- `info.nightscout.client.NEW_FOOD` has the extra `treatments`. AAPS 3 sends it when xDrip+ is on in the same list. It holds doses and carbs of the last day, and sends a changed one again.
+- They are only shown. Never use them for alarms or calculations, and never upload them or add them to the entries of the user. They are in their own database, `aaps.db`.
+- Numbers on board older than 15 minutes are not shown.
+- Some pumps first give a dose without `pumpId`, and later the confirmed one with `pumpId` and another time. `AapsEntry.replacedBy` finds the first, so that one dose is not shown twice.
+
+**Extra alarms** (`ExtraAlarms`, kinds 9 to 11 in `AlarmKinds`): falling fast, rising fast, sensor ends. Their settings are in the shared preferences `ui`, not in the native settings. `SuperGattCallback.dowithglucose` calls them last, after the AAPS broadcast. A reading in range ends other glucose alarms, but not these.
+
+## Older UI (safe to restyle)
 
 | Class | Screen |
 |---|---|

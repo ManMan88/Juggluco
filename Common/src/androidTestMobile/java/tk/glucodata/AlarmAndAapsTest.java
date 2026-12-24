@@ -176,6 +176,29 @@ public class AlarmAndAapsTest {
         waitQuiet();
     }
 
+    @Test public void fallingFastRingsOnUntilTheFallIsOver() throws Exception {
+        app.onUi(() -> { ExtraAlarms.setOn(AlarmKinds.FALLING, true); return null; });
+        send(180, -3f, 240);
+        waitRinging(AlarmKinds.FALLING);
+        send(177, -2.5f, 1);
+        send(175, -1.8f, 1);
+        SystemClock.sleep(1500);
+        assertEquals("a reading in range ended the alarm", AlarmKinds.FALLING, UiLink.ringing());
+        app.see("Glucose is falling fast");
+        send(175, 0f, 1);
+        waitQuiet();
+    }
+
+    @Test public void aFastFallAfterAHighAlarmRings() throws Exception {
+        app.onUi(() -> { ExtraAlarms.setOn(AlarmKinds.FALLING, true); return null; });
+        send(300, 0f, 280);
+        waitRinging(AlarmKinds.HIGH);
+        app.tap("Stop alarm");
+        waitQuiet();
+        send(240, -3f, 3);
+        waitRinging(AlarmKinds.FALLING);
+    }
+
     @Test public void lowAlarmIsNotReplacedByFallingFast() throws Exception {
         app.onUi(() -> { ExtraAlarms.setOn(AlarmKinds.FALLING, true); return null; });
         send(62, -3f, 200);
@@ -208,6 +231,9 @@ public class AlarmAndAapsTest {
         send(121, 0, 1);
         SystemClock.sleep(1000);
         assertFalse("rings twice for one sensor", Natives.getisalarm());
+        android.app.NotificationManager shown = app.context.getSystemService(android.app.NotificationManager.class);
+        assertTrue("the notification is gone", java.util.Arrays.stream(shown.getActiveNotifications())
+                .anyMatch(one -> "Sensor ends soon".contentEquals(String.valueOf(one.getNotification().extras.getCharSequence("android.title")))));
         ExtraAlarms.setLevel(AlarmKinds.SENSOR_ENDS, 24);
     }
 
@@ -259,8 +285,16 @@ public class AlarmAndAapsTest {
         fromAaps(AapsReceiver.TREATMENTS, treatments(dose));
         fromAaps(AapsReceiver.TREATMENTS, treatments(dose.replace("\"isValid\":true", "\"isValid\":false")));
         app.waitFor("the deleted dose to go", () -> AapsReceiver.entries(0, now / 1000, true, 10).size() == 2);
+        String pending = "{\"insulin\":2.2,\"type\":\"NORMAL\",\"isValid\":true,\"isSMB\":false,\"pumpSerial\":\"S1\",\"date\":" + (now - 300000) + "}";
+        String confirmed = pending.replace("" + (now - 300000), "" + (now - 270000)).replace("}", ",\"pumpId\":78}");
+        fromAaps(AapsReceiver.TREATMENTS, treatments(pending));
+        app.waitFor("the unconfirmed dose", () -> AapsReceiver.entries(0, now / 1000, true, 10).size() == 3);
+        fromAaps(AapsReceiver.TREATMENTS, treatments(confirmed));
+        app.waitFor("the confirmed dose", () -> AapsReceiver.entries(0, now / 1000, true, 10).stream().anyMatch(one -> one.key.equals("ipS1/78")));
+        assertEquals("one dose is shown twice", 3, AapsReceiver.entries(0, now / 1000, true, 10).size());
         app.tap("History");
         app.scrollTo("Automatic doses");
+        app.scrollTo("AAPS, once");
         app.screenshot("aaps-history");
         app.scrollUp();
         fromAaps(AapsReceiver.STATUS, board(1.2, -1));

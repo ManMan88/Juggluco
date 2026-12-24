@@ -392,11 +392,17 @@ private static void showoldglucose() {
     }
 
     void normalglucose(notGlucose strgl,float gl,float rate,boolean waiting) {
-        stopGlucoseAlarm();
-        MainActivity.showmessage=null;
-        var act=MainActivity.thisone;
-        if(act!=null)
-            act.cancelglucosedialog();
+        if(AlarmKinds.isExtra(ringingalarm())) {
+            // Glucose can be in range while this alarm rings. Its older value should not replace this one when it stops.
+            wasvalue=0.0f;
+            }
+        else {
+            stopGlucoseAlarm();
+            MainActivity.showmessage=null;
+            var act=MainActivity.thisone;
+            if(act!=null)
+                act.cancelglucosedialog();
+            }
         {if(doLog) {Log.i(LOG_ID,"normalglucose waiting="+waiting);};};
         if(waiting)
             arrowglucosealarm(2,gl, format(usedlocale,glucoseformat, gl), strgl,GLUCOSENOTIFICATION ,true);
@@ -700,6 +706,17 @@ void overwriteglucose(int kind) {
         makeseparatenotification(glvalue,message,sglucose,GLUCOSEALARM);
         playringhier(ring,duration,sound,flash,vibrate,disturb,kind);
         arrowplacelargenotification(kind,glvalue,message,sglucose,GLUCOSEALARM,false);
+    }
+    static private final int sensorendsid=81433;
+/** Stays until it is swiped away or the sensor has ended, because this alarm rings only once. */
+    void sensorendsnotification(long endmsec) {
+        final var build=mkbuilderintent(GLUCOSEALARM,mkpending());
+        build.setSmallIcon(R.drawable.numalarm).setAutoCancel(true).setContentTitle(alarmtext(AlarmKinds.SENSOR_ENDS))
+            .setContentText(android.text.format.DateUtils.formatDateTime(Applic.app,endmsec,android.text.format.DateUtils.FORMAT_SHOW_DATE
+                |android.text.format.DateUtils.FORMAT_SHOW_TIME|android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY));
+        if(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            build.setTimeoutAfter(Math.max(1L,endmsec-System.currentTimeMillis()));
+        notificationManager.notify(sensorendsid,build.build());
     }
 
     private void lossofsignalalarm(int kind,int draw,String message,String type,boolean alarm) {

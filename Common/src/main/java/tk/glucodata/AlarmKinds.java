@@ -23,6 +23,11 @@ public final class AlarmKinds {
 
     private AlarmKinds() {}
 
+    /** Alarms that have their settings in Java. A reading in range does not end them. */
+    public static boolean isExtra(int kind) {
+        return kind>=FALLING&&kind<=SENSOR_ENDS;
+        }
+
     /** A snoozed alarm also silences the milder alarms on the same side, never a more serious one. */
     public static int[] silencedWith(int kind) {
         switch(kind) {

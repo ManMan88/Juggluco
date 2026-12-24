@@ -33,6 +33,22 @@ public class ExtraRulesTest {
         assertTrue(ExtraRules.fallsFast(-3f, 10, NOW + 60, NOW + 60));
     }
 
+    @Test public void ringsOnWhileTheRateIsAroundTheLevel() {
+        assertFalse(ExtraRules.fallIsOver(-1.8f, 10));
+        assertTrue(ExtraRules.fallIsOver(-0.5f, 10));
+        assertTrue(ExtraRules.fallIsOver(2, 10));
+        assertFalse(ExtraRules.fallIsOver(Float.NaN, 10));
+        assertFalse(ExtraRules.riseIsOver(1.8f, 10));
+        assertTrue(ExtraRules.riseIsOver(0.5f, 10));
+    }
+
+    @Test public void aHighAlarmDoesNotHideAFastFall() {
+        assertFalse(ExtraRules.quietAfter(true, false));
+        assertTrue(ExtraRules.quietAfter(false, false));
+        assertTrue(ExtraRules.quietAfter(true, true));
+        assertTrue(ExtraRules.quietAfter(false, true));
+    }
+
     private static SensorState sensor(boolean used, long start, long end) {
         return SensorState.decode(new long[]{used ? 1 : 0, 3, start, end, NOW, 60, 4});
     }

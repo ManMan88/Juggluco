@@ -136,7 +136,7 @@ static private class Store extends SQLiteOpenHelper {
         super(context,"aaps.db",null,1);
         }
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE entry (id TEXT PRIMARY KEY, time INTEGER, amount REAL, insulin INTEGER, automatic INTEGER)");
+        db.execSQL("CREATE TABLE entry (id TEXT PRIMARY KEY, time INTEGER, amount REAL, insulin INTEGER, automatic INTEGER, unconfirmed TEXT)");
         db.execSQL("CREATE INDEX entrytime ON entry (time)");
         }
     @Override public void onUpgrade(SQLiteDatabase db,int from,int to) { }
@@ -147,6 +147,26 @@ static private synchronized SQLiteDatabase database() {
     return store.getWritableDatabase();
     }
 
+/** Doses of the same pump that wait for a confirmed one. None when this one came before, because then it already took its place. */
+static private List<AapsEntry> unconfirmed(SQLiteDatabase db,AapsEntry entry) {
+    if(entry.temporary||entry.pump.isEmpty())
+        return Collections.emptyList();
+    try(Cursor c=db.query("entry",null,"id=?",new String[]{entry.key},null,null,null)) {
+        if(c.moveToFirst())
+            return Collections.emptyList();
+        }
+    try(Cursor c=db.query("entry",null,"unconfirmed=? AND time>=? AND time<=?",new String[]{entry.pump,
+            String.valueOf(entry.time-AapsEntry.CONFIRMED_WITHIN),String.valueOf(entry.time+AapsEntry.CONFIRMED_WITHIN)},null,null,null)) {
+        return read(c);
+        }
+    }
+static private List<AapsEntry> read(Cursor c) {
+    final var all=new ArrayList<AapsEntry>();
+    while(c.moveToNext())
+        all.add(new AapsEntry(c.getString(0),c.getLong(1),c.getFloat(2),c.getInt(3)!=0,c.getInt(4)!=0,true));
+    return all;
+    }
+
 static void save(List<AapsEntry> entries) {
     if(entries.isEmpty())
         return;
@@ -154,6 +174,9 @@ static void save(List<AapsEntry> entries) {
     db.beginTransaction();
     try {
         for(var entry:entries) {
+            final var replaced=AapsEntry.replacedBy(entry,unconfirmed(db,entry));
+            if(replaced!=null)
+                db.delete("entry","id=?",new String[]{replaced.key});
             if(!entry.valid) {
                 db.delete("entry","id=?",new String[]{entry.key});
                 continue;
@@ -164,6 +187,7 @@ static void save(List<AapsEntry> entries) {
             row.put("amount",entry.amount);
             row.put("insulin",entry.insulin?1:0);
             row.put("automatic",entry.automatic?1:0);
+            row.put("unconfirmed",entry.temporary?entry.pump:null);
             db.insertWithOnConflict("entry",null,row,SQLiteDatabase.CONFLICT_REPLACE);
             }
         db.delete("entry","time<?",new String[]{String.valueOf(System.currentTimeMillis()/1000L-KEEP_DAYS*86400L)});
@@ -179,15 +203,13 @@ static void save(List<AapsEntry> entries) {
 public static List<AapsEntry> entries(long startsec,long endsec,boolean withAutomatic,int max) {
     if(!isOn())
         return Collections.emptyList();
-    final var all=new ArrayList<AapsEntry>();
     try(Cursor c=database().query("entry",null,"time>=? AND time<=?"+(withAutomatic?"":" AND automatic=0"),
             new String[]{String.valueOf(startsec),String.valueOf(endsec)},null,null,"time DESC",String.valueOf(max))) {
-        while(c.moveToNext())
-            all.add(new AapsEntry(c.getString(0),c.getLong(1),c.getFloat(2),c.getInt(3)!=0,c.getInt(4)!=0,true));
+        return read(c);
         }
     catch(RuntimeException e) {
         Log.stack(LOG_ID,"entries",e);
+        return Collections.emptyList();
         }
-    return all;
     }
 }

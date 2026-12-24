@@ -36,6 +36,23 @@ public final class ExtraRules {
         return fallsFast(-rate, level, reading, quietUntil);
     }
 
+    /** Half the level, so that a rate around the level does not end the alarm. An unknown rate does not end it either. */
+    public static boolean fallIsOver(float rate, float level) {
+        return rate * PER_MINUTES > -level / 2;
+    }
+
+    public static boolean riseIsOver(float rate, float level) {
+        return fallIsOver(-rate, level);
+    }
+
+    /**
+     * Whether an alarm for a low or high value says enough for a while. After a low alarm a rise is expected,
+     * but a fast fall after a high alarm is news.
+     */
+    public static boolean quietAfter(boolean falling, boolean lowAlarm) {
+        return lowAlarm || !falling;
+    }
+
     /** Rings once for each sensor, when it enters its last hours. */
     public static boolean sensorEnds(SensorState sensor, long now, int hoursBefore, long warnedForStart) {
         return sensor.used && sensor.end > now && sensor.end - now <= hoursBefore * 3600L && sensor.start != warnedForStart;

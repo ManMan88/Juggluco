@@ -312,7 +312,7 @@ final class NowScreen extends Screen {
     /** Insulin and carbs on board in words, or null when AAPS did not send them for a while. */
     static String[] onBoard(AapsBoard board) {
         if (board == null || !board.fresh(System.currentTimeMillis())) return null;
-        return new String[]{String.format(java.util.Locale.US, "%.2f U", board.iob).replace('-', '\u2212'),
+        return new String[]{String.format(java.util.Locale.US, "%.2f U", Math.round(board.iob * 100) / 100.0).replace('-', '\u2212'),
                 Double.isNaN(board.cob) ? "-" : Math.round(board.cob) + " g"};
     }
 

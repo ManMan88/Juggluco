@@ -37,7 +37,32 @@ public class AapsTest {
 
     @Test public void leavesOutEverythingElse() {
         assertTrue(AapsEntry.read("[{\"eventType\":\"Temp Basal\",\"rate\":0.8,\"duration\":30,\"date\":" + T + "},{\"insulin\":7,\"type\":\"PRIMING\",\"date\":" + T
-                + "},{\"insulin\":0,\"date\":" + T + "},{\"insulin\":3},{\"carbs\":-5,\"date\":" + T + "},{\"insulin\":1e9,\"date\":" + T + "},7,null]").isEmpty());
+                + "},{\"insulin\":3},{\"insulin\":1e9,\"date\":" + T + "},7,null]").isEmpty());
+    }
+
+    @Test public void aDoseThatBecomesZeroIsRemoved() {
+        AapsEntry before = AapsEntry.read("[" + MEAL + "]").get(0);
+        AapsEntry after = AapsEntry.read("[" + MEAL.replace("4.5", "0") + "]").get(0);
+        assertEquals(before.key, after.key);
+        assertFalse(after.valid);
+    }
+
+    private static AapsEntry dose(double amount, long msec, String serial, String pumpId) {
+        return AapsEntry.read("[{\"insulin\":" + amount + ",\"date\":" + msec + ",\"pumpSerial\":\"" + serial + "\""
+                + (pumpId == null ? "" : ",\"pumpId\":" + pumpId) + "}]").get(0);
+    }
+
+    @Test public void aConfirmedDoseReplacesTheUnconfirmedOne() {
+        AapsEntry first = dose(4.5, T, "X1", null), second = dose(0.3, T + 200000, "X1", null);
+        List<AapsEntry> waiting = java.util.Arrays.asList(first, second);
+        assertTrue(first.temporary);
+        assertEquals(first, AapsEntry.replacedBy(dose(4.5, T + 40000, "X1", "12"), waiting));
+        assertEquals("less was given", first, AapsEntry.replacedBy(dose(2, T + 190000, "X1", "12"), waiting));
+        assertEquals(second, AapsEntry.replacedBy(dose(0.3, T + 210000, "X1", "13"), waiting));
+        assertNull("more than was asked", AapsEntry.replacedBy(dose(6, T, "X1", "14"), waiting));
+        assertNull("too long ago", AapsEntry.replacedBy(dose(0.3, T + 900000, "X1", "15"), waiting));
+        assertNull(AapsEntry.replacedBy(first, waiting));
+        assertNull("typed in by hand", AapsEntry.replacedBy(AapsEntry.read("[{\"insulin\":1,\"date\":" + T + "}]").get(0), waiting));
     }
 
     @Test public void survivesNonsense() {

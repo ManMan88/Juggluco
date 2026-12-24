@@ -164,6 +164,12 @@ public class ReadingsTest {
         assertEquals(50, parts[3].percent[Readings.Summary.HIGH], 0.01);
         assertEquals(0, Readings.weakestPart(new Readings.Summary[]{parts[0], parts[1], parts[2]}));
         assertEquals(-1, Readings.weakestPart(new Readings.Summary[]{parts[1], parts[1], parts[2]}));
+        Readings.Summary few = new Readings.Summary(), many = new Readings.Summary(), bad = new Readings.Summary();
+        few.count = 10;
+        many.count = bad.count = 400;
+        many.percent[Readings.Summary.IN] = 80;
+        bad.percent[Readings.Summary.IN] = 60;
+        assertEquals("few readings say little", 2, Readings.weakestPart(new Readings.Summary[]{few, many, bad}));
     }
 
     @Test public void nearestStaysWithinReach() {

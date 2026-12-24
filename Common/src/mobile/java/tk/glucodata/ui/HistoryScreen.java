@@ -141,7 +141,7 @@ final class HistoryScreen extends Page {
         LinearLayout card = (LinearLayout) NowScreen.entryCard(shell, entries, fromAaps, Integer.MAX_VALUE, false);
         if (automatic > 0) {
             if (card.getChildCount() > 0) card.addView(ui.divider());
-            card.addView(NowScreen.row(shell, EntryKind.INSULIN, ui.str(R.string.ui_automatic_doses), ui.str(R.string.ui_aaps_times, automatic), 0,
+            card.addView(NowScreen.row(shell, EntryKind.INSULIN, ui.str(R.string.ui_automatic_doses), ui.context.getResources().getQuantityString(R.plurals.ui_aaps_times, automatic, automatic), 0,
                     AmountInput.format(Math.round(sum * 100) / 100f) + " U", false), Ui.wide());
         }
         list.addView(card, Ui.wide());

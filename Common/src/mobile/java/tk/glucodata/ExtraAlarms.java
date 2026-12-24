@@ -31,7 +31,7 @@ static private final int NR=3,FIRST=AlarmKinds.FALLING;
 static private final long[] quietUntil=new long[NR];
 
 public static boolean isExtra(int kind) {
-    return kind>=FIRST&&kind<FIRST+NR;
+    return AlarmKinds.isExtra(kind);
     }
 static private String key(int kind,String name) {
     return "alarm."+Natives.getProfile()+"."+kind+"."+name;
@@ -74,14 +74,19 @@ static void snooze(int kind,int minutes) {
 
 /** Called for each new reading, after everything else is done with it. */
 static void reading(notGlucose glucose,float gl,float rate,int alarm,long sec) {
-    final boolean otherRang=(alarm&8)!=0;
+    // An odd number is an alarm for low glucose.
+    final boolean otherRang=(alarm&8)!=0,low=(alarm&1)!=0;
+    final int ringing=Notify.ringingalarm();
+    if(ringing==AlarmKinds.FALLING&&ExtraRules.fallIsOver(rate,level(ringing))||ringing==AlarmKinds.RISING&&ExtraRules.riseIsOver(rate,level(ringing)))
+        Notify.stopalarm();
     if(!otherRang&&Natives.getisalarm())
         return;
     for(int kind:new int[]{AlarmKinds.FALLING,AlarmKinds.RISING}) {
         final int i=kind-FIRST;
-        // A low or high alarm says enough for a while.
-        if(otherRang)
-            quietUntil[i]=Math.max(quietUntil[i],sec+quietMinutes(kind)*60L);
+        if(otherRang) {
+            if(ExtraRules.quietAfter(kind==AlarmKinds.FALLING,low))
+                quietUntil[i]=Math.max(quietUntil[i],sec+quietMinutes(kind)*60L);
+            }
         else if(on(kind)&&(kind==AlarmKinds.FALLING?ExtraRules.fallsFast(rate,level(kind),sec,quietUntil[i])
                 :ExtraRules.risesFast(rate,level(kind),sec,quietUntil[i]))) {
             quietUntil[i]=sec+quietMinutes(kind)*60L;
@@ -95,6 +100,7 @@ static void reading(notGlucose glucose,float gl,float rate,int alarm,long sec) {
     if(ExtraRules.sensorEnds(sensor,System.currentTimeMillis()/1000L,level(AlarmKinds.SENSOR_ENDS),NewUi.prefs().getLong("warnedSensor",0L))) {
         NewUi.prefs().edit().putLong("warnedSensor",sensor.start).apply();
         ring(AlarmKinds.SENSOR_ENDS,glucose,gl);
+        Notify.onenot.sensorendsnotification(sensor.end*1000L);
         }
     }
 

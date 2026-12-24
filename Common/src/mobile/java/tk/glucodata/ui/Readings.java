@@ -246,12 +246,14 @@ public final class Readings {
         return result;
     }
 
-    /** The part with the least time in range, or -1 when no part stands out by five percent. */
+    /** The part with the least time in range, or -1 when no part stands out by five percent. Parts with few readings do not count. */
     public static int weakestPart(Summary[] parts) {
         int worst = -1;
         float least = 101, next = 101;
+        int most = 0;
+        for (Summary part : parts) most = Math.max(most, part.count);
         for (int p = 0; p < parts.length; p++) {
-            if (parts[p].count == 0) continue;
+            if (parts[p].count == 0 || parts[p].count < most / 4) continue;
             float in = parts[p].percent[Summary.IN];
             if (in < least) {
                 next = least;
