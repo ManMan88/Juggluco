@@ -64,7 +64,7 @@ import tk.glucodata.SendLikexDrip;
 import tk.glucodata.XInfuus;
 
 public class Broadcasts {
-static private  ArrayList<String> actionListeners(String action) {
+static public ArrayList<String> actionListeners(String action) {
         final Context context= Applic.app;
         Intent intent = new Intent(action);
    	var receivers = context.getPackageManager().queryBroadcastReceivers(intent, 0);

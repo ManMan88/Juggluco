@@ -734,7 +734,7 @@ static public void setProfile(MainActivity act,int profile) {
                 }
            }
        }
-static private void alarmsettings(MainActivity context,View parview) {
+static public void alarmsettings(MainActivity context,View parview) {
     parview.setVisibility(GONE);
     TextView alarmlow,alarmhigh;
     View[] lowalarm= mkalarm(context,context.getString(R.string.lowglucosealarm),Natives.hasalarmlow(),Natives.alarmlow(),0);

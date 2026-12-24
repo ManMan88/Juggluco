@@ -68,10 +68,10 @@ import tk.glucodata.MainActivity;
 import tk.glucodata.Natives;
 import tk.glucodata.R;
 
-class LabelsClass {
+public class LabelsClass {
     private static final String LOG_ID="LabelsClass";
 final MainActivity activity;
-LabelsClass(MainActivity context ) {
+public LabelsClass(MainActivity context ) {
     activity=context;
     }
 
@@ -214,7 +214,7 @@ private void    askdeletelast(Spinner spinner,    LabelAdapter<String> numspinad
         }).show().setCanceledOnTouchOutside(false);
     }
 
-void    mklabellayout(View parent ) {
+public void    mklabellayout(View parent ) {
     parent.setVisibility(INVISIBLE);
     labels=Applic.app.getlabels();
     MainActivity context = activity;

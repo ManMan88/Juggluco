@@ -147,6 +147,8 @@ public MainActivity() {
 private boolean started=false;
 
 void bothUnitsSettings() {
+       if(NewUi.needsUnit())
+              return;
        final int unit=Natives.getunit();
        if(!(unit==1||unit==2)) {
               Applic.postDelayed(()->tk.glucodata.settings.Settings.set(this),1000L);
@@ -157,6 +159,7 @@ private void startall() {
      if(doLog) {Log.d(LOG_ID, "startall");};
      if(!started) {
         startdisplay();
+        NewUi.attach(this);
         netinitstep();
         if(isWearable) {
             if(Natives.hasData())  {
@@ -176,6 +179,10 @@ private void startall() {
  void               onceshowintro() {
                  if(getlibrary.showintro) {
                    getlibrary.showintro=false;
+                   if(NewUi.welcome()) {
+                       setShownintro(true);
+                       return;
+                       }
                    MainActivity act=this;
                    act.themeLightBars();
                    help.help(R.string.introhelp,act,
@@ -655,6 +662,13 @@ if(!isWearable) {
         return;
         } */
 
+    if(!menuForcesLandscape) {
+        final int newUi=NewUi.orientation();
+        if(newUi!=NewUi.NO_ORIENTATION) {
+            requestOrientationOnce(newUi);
+            return;
+            }
+        }
     int wanted;
     final boolean dorotate=!menuForcesLandscape&&Natives.getRotate()&&isSystemAutoRotateEnabled();
     final boolean largeScreen=testPortrait||config.smallestScreenWidthDp >=600;
@@ -1051,7 +1065,7 @@ if(!isWearable) {
                 if(!DontTalk) {
                     talkbackon(this);
                     }
-                if(!isWearable&&!Menus.on)
+                if(!isWearable&&!Menus.on&&!NewUi.enabled())
                     Menus.show(this);
             }
         else {
@@ -1076,6 +1090,7 @@ if(!isWearable) {
          }
 
  //Notify.testnot(); 
+    NewUi.started(this);
     }
 
 long nexttime= 0L;
@@ -1282,6 +1297,7 @@ protected void onStop() {
     {if(doLog) {Log.i(LOG_ID,"onStop");};};
     super.onStop();
     active=false;
+    NewUi.stopped(this);
     if(!Applic.Nativesloaded)
         return;
     if(Natives.getfloatglucose( )&&Natives.gethidefloatinJuggluco())
@@ -1299,6 +1315,7 @@ protected void onStop() {
             shownglucosealert=null;
             }
        thisone=null;
+       NewUi.detach(this);
        super.onDestroy();
     }
     @Override
@@ -1426,6 +1443,7 @@ public void onConfigurationChanged(Configuration newConfig) {
      * removeconfig() was unwinding Settings/Display. */
     if(!isWearable)
         Menus.configurationChanged(this,newConfig);
+    NewUi.configurationChanged(this);
 //        curve.requestOverlayLayout();
 
    }
@@ -1910,7 +1928,7 @@ boolean backinapp()  {
         } 
      else {
        {if(doLog) {Log.d(LOG_ID,"backinapp doonback");};};
-        return doonback();
+        return doonback()||NewUi.back();
         }
        }
 /*
@@ -1978,6 +1996,8 @@ void showindialog(String message,boolean cancel) {
     var cont=this;
     if(cancel) {
         cancelglucosedialog();
+        if(NewUi.showsAlarm())
+            return;
         }
     final AlertDialog.Builder builder = new AlertDialog.Builder(cont);
     final var dialog=builder.setNegativeButton(R.string.cancel, (dia, id) -> {

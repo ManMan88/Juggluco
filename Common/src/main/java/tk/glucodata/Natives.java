@@ -1156,4 +1156,8 @@ public static native void retryMessageConnections(String skipName);
 public static native void resetMessageConnection(String name);
 
 
+
+/* Read-only data for the phone screens in tk.glucodata.ui; not in the watch library. */
+public static native long[] uiReadings(int kind,long startsec,long endsec);
+public static native long[] uiSensor();
 }

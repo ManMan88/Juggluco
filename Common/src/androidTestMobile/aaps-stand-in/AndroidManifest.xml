@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An empty app with the package name of AAPS. It returns what it receives, so that a test can look at it. Never install it on a phone with AAPS. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="info.nightscout.androidaps">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
+    <application android:label="AAPS stand-in">
+        <receiver android:name="standin.Receiver" android:exported="true">
+            <intent-filter><action android:name="com.eveningoutpost.dexdrip.BgEstimate" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

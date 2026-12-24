@@ -498,6 +498,11 @@ static    void stoplossalarm(){
         }
     }
 
+/** The kind of alarm that rings now, or -1. */
+static int ringingalarm() {
+   return getisalarm()?lastalarm:-1;
+   }
+
 static boolean isGlucoseAlarm() {
    return  lastalarm<2||lastalarm>4;
    }

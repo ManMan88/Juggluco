@@ -105,6 +105,27 @@ static void broadcastglucose(double glucose,float rate,long timmsec,long sensorS
             {if(doLog) {Log.i(LOG_ID,name);};};
             }
        }
+    if(names.length>0)
+        last=new Sent(glucose,rate,timmsec,sensorStartmsec,sensorgen);
+    }
+
+private record Sent(double glucose,float rate,long timmsec,long sensorStartmsec,int sensorgen) { }
+private static volatile Sent last=null;
+
+/** Time in msec of the last reading that was sent since the app started, or 0. */
+public static long lasttime() {
+    final var sent=last;
+    return sent==null?0L:sent.timmsec();
+    }
+
+/** Sends the last reading once more, exactly as it was sent before. */
+public static boolean sendagain() {
+    final var sent=last;
+    final var receivers=names;
+    if(sent==null||receivers==null||receivers.length==0)
+        return false;
+    broadcastglucose(sent.glucose(),sent.rate(),sent.timmsec(),sent.sensorStartmsec(),sent.sensorgen());
+    return true;
     }
     
 }

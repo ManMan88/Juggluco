@@ -266,6 +266,13 @@ static long lastfound() {
         }
 
 
+/** Keeps the alarm that rang, and the milder alarms on the same side, silent from now on. Other alarms still ring. */
+static void snoozealarm(int kind,int minutes) {
+    final long until=System.currentTimeMillis()/1000L+minutes*60L;
+    for(int el:AlarmKinds.silencedWith(kind))
+        nextalarm[el]=until;
+    }
+
 static final int mininterval=55;
 static long nexttime=0L; //secs
 public static tk.glucodata.GlucoseAlarms glucosealarms=null;

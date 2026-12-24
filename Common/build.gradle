@@ -14,14 +14,16 @@ def independentLibre2Eu = providers.gradleProperty('libreIndependent')
         .getOrElse(false)
 
 // -Pabi=armeabi-v7a or -Pabi=arm64-v8a selects one ABI; the default builds both.
+// -Pabi=x86_64 is for the Android emulator only: the sensor libraries do not exist for it.
 def selectedAbi = providers.gradleProperty('abi').getOrElse('all')
 def selectedAbis = [
         'all': ['armeabi-v7a', 'arm64-v8a'],
         'armeabi-v7a': ['armeabi-v7a'],
-        'arm64-v8a': ['arm64-v8a']
+        'arm64-v8a': ['arm64-v8a'],
+        'x86_64': ['x86_64']
 ][selectedAbi]
 if (selectedAbis == null) {
-    throw new GradleException("Unknown ABI '${selectedAbi}'. Use -Pabi=all, -Pabi=armeabi-v7a or -Pabi=arm64-v8a.")
+    throw new GradleException("Unknown ABI '${selectedAbi}'. Use -Pabi=all, -Pabi=armeabi-v7a, -Pabi=arm64-v8a or -Pabi=x86_64.")
 }
 
 //def MINSDK = 19
@@ -135,6 +137,7 @@ android {
     defaultConfig {
         buildConfigField 'boolean', 'LIBRE2_INDEPENDENT', independentLibre2Eu.toString()
         buildConfigField 'boolean', 'independentLibre2Eu', independentLibre2Eu.toString()
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         minSdk = MINSDK
         targetSdk = TARGETSDK
         buildConfigField 'int', 'targetSDK', TARGETSDK.toString()
@@ -756,5 +759,10 @@ implementation "androidx.appcompat:appcompat:1.6.1"
 
     mobileLibreOldSiDexImplementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
 
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
 }
 
