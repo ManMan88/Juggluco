@@ -18,7 +18,8 @@ package tk.glucodata;
 
 /** Numbers of the alarms, as used in the settings and in Notify. */
 public final class AlarmKinds {
-    public static final int LOW=0,HIGH=1,AVAILABLE=2,REMINDER=3,LOSS=4,VERY_LOW=5,VERY_HIGH=6,PRE_LOW=7,PRE_HIGH=8;
+    public static final int LOW=0,HIGH=1,AVAILABLE=2,REMINDER=3,LOSS=4,VERY_LOW=5,VERY_HIGH=6,PRE_LOW=7,PRE_HIGH=8,
+        FALLING=9,RISING=10,SENSOR_ENDS=11;
 
     private AlarmKinds() {}
 

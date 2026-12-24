@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An empty app with the package name of AAPS. It returns what it receives, so that a test can look at it. Never install it on a phone with AAPS. -->
+<!-- An empty app with the package name of AAPS. It returns what it receives, so that a test can look at it,
+     and sends what a test asks for in the way of AAPS. Never install it on a phone with AAPS. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="info.nightscout.androidaps">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
+    <queries><intent><action android:name="android.intent.action.MAIN" /></intent></queries>
     <application android:label="AAPS stand-in">
         <receiver android:name="standin.Receiver" android:exported="true">
             <intent-filter><action android:name="com.eveningoutpost.dexdrip.BgEstimate" /></intent-filter>
+            <intent-filter><action android:name="tk.glucodata.test.FORWARD" /></intent-filter>
         </receiver>
     </application>
 </manifest>

@@ -44,6 +44,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import tk.glucodata.AapsReceiver;
 import tk.glucodata.AlarmKinds;
 import tk.glucodata.Applic;
 import tk.glucodata.Log;
@@ -378,7 +379,7 @@ public final class Shell extends FrameLayout {
     private long dataMark() {
         SensorState sensor = UiLink.sensor();
         long minute = System.currentTimeMillis() / 60000;
-        return ((minute * 31 + sensor.last) * 31 + sensor.start + (sensor.used ? 1 : 0)) * 31 + UiLink.entriesMark();
+        return ((minute * 31 + sensor.last) * 31 + sensor.start + (sensor.used ? 1 : 0)) * 31 + UiLink.entriesMark() + AapsReceiver.mark() * 1000003L;
     }
 
     /* ------------------------------------------------------------ alarm */
@@ -398,7 +399,7 @@ public final class Shell extends FrameLayout {
             testing = false;
             return;
         }
-        final boolean high = kind == AlarmKinds.HIGH || kind == AlarmKinds.VERY_HIGH || kind == AlarmKinds.PRE_HIGH;
+        final boolean high = kind == AlarmKinds.HIGH || kind == AlarmKinds.VERY_HIGH || kind == AlarmKinds.PRE_HIGH || kind == AlarmKinds.RISING;
         int back = high ? ui.p.high : ui.p.alarm, front = ui.p.onAlarm;
         LinearLayout card = ui.column();
         card.setBackground(ui.shape(back, 20));

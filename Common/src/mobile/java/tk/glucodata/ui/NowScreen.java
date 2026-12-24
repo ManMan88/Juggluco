@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TimeZone;
 
+import tk.glucodata.AapsReceiver;
 import tk.glucodata.Natives;
 import tk.glucodata.NewUi;
 import tk.glucodata.R;
@@ -48,7 +49,7 @@ final class NowScreen extends Screen {
     private final TextView sensorName;
     private final View sensorDot;
     private final FrameLayout hero, ranges;
-    private final LinearLayout tiles, latest;
+    private final LinearLayout tiles, aaps, latest;
     private final GraphView graph;
 
     NowScreen(final Shell shell) {
@@ -94,6 +95,8 @@ final class NowScreen extends Screen {
         body.addView(card, ui.top(Ui.wide(), 14));
         tiles = ui.row();
         body.addView(tiles, ui.top(Ui.wide(), 14));
+        aaps = ui.column();
+        body.addView(aaps, Ui.wide());
         latest = ui.column();
         body.addView(latest, Ui.wide());
         view = root;
@@ -137,6 +140,7 @@ final class NowScreen extends Screen {
         hero.addView(state == HomeState.LIVE ? glucose(last, main, now) : trouble(sensor, state, last, now));
         fillGraph(graph, shell, main, now - span, now + span / 14, state == HomeState.LIVE);
         showTiles(main, day, now, state);
+        showAaps();
         showLatest(now);
     }
 
@@ -265,6 +269,8 @@ final class NowScreen extends Screen {
     static List<GraphView.Mark> marks(long start, long end) {
         List<GraphView.Mark> marks = new ArrayList<>();
         if (!Natives.getshownumbers()) return marks;
+        for (AapsEntry entry : AapsReceiver.entries(start, end, true, 2000))
+            marks.add(new GraphView.Mark(entry.time, entry.insulin ? EntryKind.INSULIN : EntryKind.CARBS, entry.automatic ? null : amount(entry)));
         List<String> labels = UiLink.labels();
         for (UiLink.Entry entry : UiLink.entries(start, end, 500)) {
             if (entry.label < 0 || entry.label >= labels.size()) continue;
@@ -276,7 +282,7 @@ final class NowScreen extends Screen {
         return marks;
     }
 
-    private void tile(String name, String value, Runnable open) {
+    private void tile(LinearLayout tiles, String name, String value, Runnable open) {
         LinearLayout tile = ui.column();
         tile.setPadding(ui.dp(14), ui.dp(12), ui.dp(8), ui.dp(12));
         tile.setBackground(ui.touchable(ui.shape(ui.p.surface, 18), 18));
@@ -290,55 +296,107 @@ final class NowScreen extends Screen {
     private void showTiles(Readings main, long day, long now, HomeState state) {
         tiles.removeAllViews();
         Readings.Summary today = main.summary(day, now, UiLink.targetLow(), UiLink.targetHigh());
-        tile(ui.str(R.string.ui_in_range), today.count == 0 ? "-" : Math.round(today.percent[Readings.Summary.IN]) + "%",
+        tile(tiles, ui.str(R.string.ui_in_range), today.count == 0 ? "-" : Math.round(today.percent[Readings.Summary.IN]) + "%",
                 () -> shell.open(PageStack.STATISTICS));
-        float iob = Natives.getIOB() ? Natives.getIOBvalue(System.currentTimeMillis()) : Float.NaN;
+        // Two numbers for insulin on board would be read as two amounts, so the one of AAPS replaces the other.
+        float iob = Natives.getIOB() && !AapsReceiver.isOn() ? Natives.getIOBvalue(System.currentTimeMillis()) : Float.NaN;
         if (Float.isNaN(iob))
-            tile(ui.str(R.string.ui_average), GlucoseText.format(today.mean, UiLink.mmol()), () -> shell.open(PageStack.STATISTICS));
+            tile(tiles, ui.str(R.string.ui_average), GlucoseText.format(today.mean, UiLink.mmol()), () -> shell.open(PageStack.STATISTICS));
         else
-            tile(ui.str(R.string.ui_iob_logged), String.format(java.util.Locale.US, "%.1f U", iob), () -> shell.open("iob"));
+            tile(tiles, ui.str(R.string.ui_iob_logged), String.format(java.util.Locale.US, "%.1f U", iob), () -> shell.open("iob"));
         boolean sends = UiLink.sendsTo(Receivers::isAaps);
-        tile("AAPS", ui.str(!sends ? R.string.ui_off : state == HomeState.LIVE ? R.string.ui_sending : R.string.ui_waiting),
+        tile(tiles, "AAPS", ui.str(!sends ? R.string.ui_off : state == HomeState.LIVE ? R.string.ui_sending : R.string.ui_waiting),
                 () -> shell.open("aaps"));
+    }
+
+    /** Insulin and carbs on board in words, or null when AAPS did not send them for a while. */
+    static String[] onBoard(AapsBoard board) {
+        if (board == null || !board.fresh(System.currentTimeMillis())) return null;
+        return new String[]{String.format(java.util.Locale.US, "%.2f U", board.iob).replace('-', '\u2212'),
+                Double.isNaN(board.cob) ? "-" : Math.round(board.cob) + " g"};
+    }
+
+    private void showAaps() {
+        aaps.removeAllViews();
+        if (!AapsReceiver.isOn()) return;
+        AapsBoard board = AapsReceiver.board();
+        String[] now = onBoard(board);
+        aaps.addView(ui.text(ui.str(R.string.ui_from_aaps) + (now == null ? "" : ", " + shell.ago(board.received / 1000)), 15, Ui.MEDIUM, ui.p.muted), ui.top(Ui.wide(), 16));
+        if (now == null) {
+            LinearLayout card = ui.card();
+            TextView text = ui.text(board == null ? ui.str(R.string.ui_aaps_nothing) : ui.str(R.string.ui_aaps_stale, shell.ago(board.received / 1000)), 15, Ui.REGULAR, ui.p.muted);
+            text.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+            card.addView(text, Ui.wide());
+            card.setForeground(ui.touchable(null, 20));
+            aaps.addView(ui.button(card, () -> shell.open("aaps")), ui.top(Ui.wide(), 8));
+            return;
+        }
+        LinearLayout row = ui.row();
+        tile(row, ui.str(R.string.ui_iob), now[0], () -> shell.open("aaps"));
+        tile(row, ui.str(R.string.ui_cob), now[1], () -> shell.open("aaps"));
+        aaps.addView(row, ui.top(Ui.wide(), 8));
     }
 
     private void showLatest(long now) {
         latest.removeAllViews();
         List<UiLink.Entry> entries = shell.entries(0, now + 86400, LATEST);
-        if (entries.isEmpty()) return;
+        List<AapsEntry> fromAaps = AapsReceiver.entries(0, now + 86400, false, LATEST);
+        if (entries.isEmpty() && fromAaps.isEmpty()) return;
         latest.addView(ui.text(ui.str(R.string.ui_latest_entries), 15, Ui.MEDIUM, ui.p.muted), ui.top(Ui.wide(), 16));
-        latest.addView(entryCard(shell, entries, true), ui.top(Ui.wide(), 8));
+        latest.addView(entryCard(shell, entries, fromAaps, LATEST, true), ui.top(Ui.wide(), 8));
     }
 
-    static View entryCard(final Shell shell, List<UiLink.Entry> entries, boolean withDay) {
+    /** The entries of the user and those of AAPS in one list, latest first. */
+    static View entryCard(final Shell shell, List<UiLink.Entry> entries, List<AapsEntry> fromAaps, int max, boolean withDay) {
         Ui ui = shell.ui;
         LinearLayout card = ui.card();
         List<String> labels = UiLink.labels();
-        long now = Shell.now();
-        for (final UiLink.Entry entry : entries) {
-            String name = entry.label >= 0 && entry.label < labels.size() ? labels.get(entry.label) : "?";
-            EntryKind kind = UiLink.kind(entry.label, name);
+        int own = 0, other = 0;
+        while (own + other < max && (own < entries.size() || other < fromAaps.size())) {
             if (card.getChildCount() > 0) card.addView(ui.divider());
-            LinearLayout row = ui.row();
-            row.setMinimumHeight(ui.dp(54));
-            row.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
-            ImageView icon = ui.icon(Icon.of(kind), ui.p.markInk, 20);
-            icon.setScaleType(ImageView.ScaleType.CENTER);
-            icon.setBackground(ui.shape(ui.p.mark, 18));
-            row.addView(icon, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
-            row.addView(ui.oneLine(ui.text(name, 16, Ui.MEDIUM, ui.p.ink)), ui.start(Ui.share(1), 12));
-            boolean today = TimeAxis.daysBetween(entry.time, now, TimeZone.getDefault()) == 0;
-            String time = shell.clock(entry.time);
-            row.addView(ui.text(withDay && !today ? shell.shortDate(entry.time) + ", " + time : time, 14, Ui.REGULAR, ui.p.muted),
-                    ui.start(Ui.wrap(), 8));
-            String unit = kind == EntryKind.BLOOD ? "" : kind.unit(UiLink.mmol());
-            TextView value = ui.text(AmountInput.format(entry.value) + (unit.isEmpty() ? "" : " " + unit), 17, Ui.BOLD, ui.p.ink);
-            value.setMinWidth(ui.dp(62));
-            value.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
-            row.addView(value, ui.start(Ui.wrap(), 8));
-            row.setBackground(ui.touchable(null, 0));
-            card.addView(ui.button(row, () -> shell.openAdd(entry, -1, "")), Ui.wide());
+            if (own < entries.size() && (other == fromAaps.size() || entries.get(own).time >= fromAaps.get(other).time)) {
+                final UiLink.Entry entry = entries.get(own++);
+                String name = entry.label >= 0 && entry.label < labels.size() ? labels.get(entry.label) : "?";
+                EntryKind kind = UiLink.kind(entry.label, name);
+                String unit = kind == EntryKind.BLOOD ? "" : kind.unit(UiLink.mmol());
+                View row = row(shell, kind, name, null, entry.time, AmountInput.format(entry.value) + (unit.isEmpty() ? "" : " " + unit), withDay);
+                row.setBackground(ui.touchable(null, 0));
+                card.addView(ui.button(row, () -> shell.openAdd(entry, -1, "")), Ui.wide());
+            } else {
+                AapsEntry entry = fromAaps.get(other++);
+                card.addView(row(shell, entry.insulin ? EntryKind.INSULIN : EntryKind.CARBS, ui.str(entry.insulin ? R.string.ui_insulin : R.string.ui_carbs),
+                        "AAPS", entry.time, amount(entry), withDay), Ui.wide());
+            }
         }
         return card;
+    }
+
+    static String amount(AapsEntry entry) {
+        return AmountInput.format(Math.round(entry.amount * 100) / 100f) + (entry.insulin ? " U" : " g");
+    }
+
+    static LinearLayout row(Shell shell, EntryKind kind, String name, String source, long moment, String amount, boolean withDay) {
+        Ui ui = shell.ui;
+        LinearLayout row = ui.row();
+        row.setMinimumHeight(ui.dp(54));
+        row.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+        ImageView icon = ui.icon(Icon.of(kind), ui.p.markInk, 20);
+        icon.setScaleType(ImageView.ScaleType.CENTER);
+        icon.setBackground(ui.shape(ui.p.mark, 18));
+        row.addView(icon, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
+        LinearLayout words = ui.column();
+        words.addView(ui.oneLine(ui.text(name, 16, Ui.MEDIUM, ui.p.ink)), Ui.wide());
+        if (source != null) words.addView(ui.oneLine(ui.text(source, 13, Ui.REGULAR, ui.p.muted)), ui.top(Ui.wide(), 2));
+        row.addView(words, ui.start(Ui.share(1), 12));
+        boolean today = TimeAxis.daysBetween(moment, Shell.now(), TimeZone.getDefault()) == 0;
+        if (moment > 0) {
+            String time = shell.clock(moment);
+            row.addView(ui.text(withDay && !today ? shell.shortDate(moment) + ", " + time : time, 14, Ui.REGULAR, ui.p.muted), ui.start(Ui.wrap(), 8));
+        }
+        TextView value = ui.text(amount, 17, Ui.BOLD, ui.p.ink);
+        value.setMinWidth(ui.dp(62));
+        value.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_END);
+        row.addView(value, ui.start(Ui.wrap(), 8));
+        return row;
     }
 }

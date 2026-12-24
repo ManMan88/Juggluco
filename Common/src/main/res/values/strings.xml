@@ -399,6 +399,9 @@
  <string name="verylowglucoseshort">" Very LOW!"</string>
  <string name="veryhighglucoseshort">" Very HIGH!"</string>
 
+ <string name="fallingfastalarm">Falling fast</string>
+ <string name="risingfastalarm">Rising fast</string>
+ <string name="sensorendsalarm">Sensor ends soon</string>
  <string name="prelowglucose">" Soon LOW glucose!"</string>
  <string name="prehighglucose">" Soon HIGH glucose!"</string>
 

@@ -485,6 +485,12 @@ static private int low(long tim,notGlucose    sglucose,float gl,float rate,int a
                     Gadgetbridge.sendglucose(sglucose.value,mgdl,gl,rate,timmsec);
                 } 
             }
+        try {
+            ExtraAlarms.reading(sglucose,gl,rate,alarm,tim);
+            }
+        catch(Throwable th) {
+            Log.stack(LOG_ID,"ExtraAlarms",th);
+            }
 
     }
 boolean stopHealth=false;

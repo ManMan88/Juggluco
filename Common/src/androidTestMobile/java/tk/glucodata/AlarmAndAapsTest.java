@@ -53,6 +53,7 @@ public class AlarmAndAapsTest {
             UiLink.setAlarm(AlarmKinds.VERY_LOW, true, 55);
             UiLink.setAlarm(AlarmKinds.LOSS, false, 0);
             for (int kind : new int[]{0, 1, 5}) UiLink.setQuietMinutes(kind, 5);
+            for (int kind : new int[]{AlarmKinds.FALLING, AlarmKinds.RISING, AlarmKinds.SENSOR_ENDS}) ExtraAlarms.setOn(kind, false);
             return null;
         });
         app.launch();
@@ -147,6 +148,127 @@ public class AlarmAndAapsTest {
         app.waitFor("the dialog", () -> MainActivity.thisone.shownglucosealert != null);
         app.onUi(() -> { MainActivity.thisone.cancelglucosedialog(); return null; });
         app.device.pressBack();
+    }
+
+    @Test public void fallingFastRingsOnlyWhenItIsOn() throws Exception {
+        send(160, -3f, 170);
+        SystemClock.sleep(1000);
+        assertFalse("rings although it is off", Natives.getisalarm());
+        app.tapButton("Alarms");
+        app.scrollTo("Falling fast").click();
+        app.tapButton("Alarm on");
+        app.see("\u221210 in 5 min");
+        app.device.pressBack();
+        send(140, -1.8f, 1);
+        SystemClock.sleep(1000);
+        assertFalse("rings below its level", Natives.getisalarm());
+        send(130, -2.2f, 1);
+        waitRinging(AlarmKinds.FALLING);
+        app.see("Glucose is falling fast");
+        app.tap("Stop alarm");
+        waitQuiet();
+        send(120, -3f, 1);
+        SystemClock.sleep(1000);
+        assertFalse("rings again within its quiet time", Natives.getisalarm());
+        send(118, -3f, 25);
+        waitRinging(AlarmKinds.FALLING);
+        app.tap("Snooze 15 min");
+        waitQuiet();
+    }
+
+    @Test public void lowAlarmIsNotReplacedByFallingFast() throws Exception {
+        app.onUi(() -> { ExtraAlarms.setOn(AlarmKinds.FALLING, true); return null; });
+        send(62, -3f, 200);
+        waitRinging(AlarmKinds.LOW);
+        send(60, -3f, 1);
+        SystemClock.sleep(1000);
+        assertEquals(AlarmKinds.LOW, UiLink.ringing());
+        app.tap("Stop alarm");
+        waitQuiet();
+        send(59, -3f, 1);
+        SystemClock.sleep(1000);
+        assertFalse(Natives.getisalarm());
+    }
+
+    @Test public void sensorEndRingsOnce() throws Exception {
+        app.onUi(() -> {
+            NewUi.prefs().edit().remove("warnedSensor").apply();
+            ExtraAlarms.setOn(AlarmKinds.SENSOR_ENDS, true);
+            return null;
+        });
+        send(120, 0, 220);
+        SystemClock.sleep(1000);
+        assertFalse("rings days too early", Natives.getisalarm());
+        ExtraAlarms.setLevel(AlarmKinds.SENSOR_ENDS, 24 * 10);
+        send(120, 0, 1);
+        waitRinging(AlarmKinds.SENSOR_ENDS);
+        app.see("Your sensor ends soon");
+        app.tap("Stop alarm");
+        waitQuiet();
+        send(121, 0, 1);
+        SystemClock.sleep(1000);
+        assertFalse("rings twice for one sensor", Natives.getisalarm());
+        ExtraAlarms.setLevel(AlarmKinds.SENSOR_ENDS, 24);
+    }
+
+    private void fromAaps(String action, Bundle extras) {
+        app.context.sendBroadcast(new Intent("tk.glucodata.test.FORWARD").setPackage("info.nightscout.androidaps").putExtra("action", action).putExtra("extras", extras));
+    }
+
+    private static Bundle board(double iob, double cob) {
+        Bundle extras = new Bundle();
+        extras.putDouble("bolusIob", iob);
+        extras.putDouble("basalIob", 0);
+        extras.putDouble("iob", iob);
+        extras.putDouble("cob", cob);
+        return extras;
+    }
+
+    private static Bundle treatments(String... all) {
+        Bundle extras = new Bundle();
+        extras.putString("treatments", "[" + String.join(",", all) + "]");
+        return extras;
+    }
+
+    @Test public void showsWhatAapsSendsAndKeepsItApart() throws Exception {
+        assumeTrue("the stand-in for AAPS is not installed", standInInstalled());
+        long now = System.currentTimeMillis();
+        String dose = "{\"insulin\":3.7,\"type\":\"NORMAL\",\"isValid\":true,\"isSMB\":false,\"pumpId\":77,\"date\":" + (now - 600000) + "}";
+        int before = UiLink.entries(0, now / 1000 + 86400, 10000).size();
+        app.onUi(() -> { AapsReceiver.setOn(false); return null; });
+        fromAaps(AapsReceiver.STATUS, board(9.99, 99));
+        SystemClock.sleep(1500);
+        assertNull("received although it is off", AapsReceiver.board());
+
+        app.tap("AAPS");
+        app.scrollTo("Show insulin and carbs from AAPS").click();
+        app.waitFor("the switch", AapsReceiver::isOn);
+        app.tap("Now");
+        app.scrollTo("Nothing received yet. Tap to see what to turn on in AAPS.");
+        SystemClock.sleep(1500);
+        fromAaps(AapsReceiver.STATUS, board(2.35, 24));
+        app.scrollTo("2.35 U");
+        app.scrollTo("24 g");
+        app.screenshot("aaps-board");
+        fromAaps(AapsReceiver.TREATMENTS, treatments(dose, "{\"carbs\":41,\"isValid\":true,\"date\":" + (now - 500000) + "}",
+                "{\"insulin\":0.15,\"type\":\"SMB\",\"isSMB\":true,\"date\":" + (now - 400000) + "}"));
+        app.waitFor("the entries", () -> AapsReceiver.entries(0, now / 1000, true, 10).size() == 3);
+        app.scrollTo("3.7 U");
+        app.scrollTo("41 g");
+        assertEquals("mixed with the entries of the user", before, UiLink.entries(0, now / 1000 + 86400, 10000).size());
+        fromAaps(AapsReceiver.TREATMENTS, treatments(dose));
+        fromAaps(AapsReceiver.TREATMENTS, treatments(dose.replace("\"isValid\":true", "\"isValid\":false")));
+        app.waitFor("the deleted dose to go", () -> AapsReceiver.entries(0, now / 1000, true, 10).size() == 2);
+        app.tap("History");
+        app.scrollTo("Automatic doses");
+        app.screenshot("aaps-history");
+        app.scrollUp();
+        fromAaps(AapsReceiver.STATUS, board(1.2, -1));
+        app.waitFor("the new numbers", () -> AapsReceiver.board().iob == 1.2);
+        app.tap("Now");
+        app.scrollTo("1.20 U");
+        NewUi.prefs().edit().putBoolean("aaps", false).apply();
+        app.onUi(() -> { AapsReceiver.setOn(false); return null; });
     }
 
     private boolean standInInstalled() {

@@ -21,16 +21,20 @@ import java.util.Collections;
 import java.util.List;
 
 import tk.glucodata.AlarmKinds;
+import tk.glucodata.ExtraAlarms;
 import tk.glucodata.Natives;
 import tk.glucodata.R;
 import tk.glucodata.UiLink;
 import tk.glucodata.settings.Settings;
 
+import static tk.glucodata.AlarmKinds.FALLING;
 import static tk.glucodata.AlarmKinds.HIGH;
 import static tk.glucodata.AlarmKinds.LOSS;
 import static tk.glucodata.AlarmKinds.LOW;
 import static tk.glucodata.AlarmKinds.PRE_HIGH;
 import static tk.glucodata.AlarmKinds.PRE_LOW;
+import static tk.glucodata.AlarmKinds.RISING;
+import static tk.glucodata.AlarmKinds.SENSOR_ENDS;
 import static tk.glucodata.AlarmKinds.VERY_HIGH;
 import static tk.glucodata.AlarmKinds.VERY_LOW;
 
@@ -51,6 +55,9 @@ final class Alarms {
             case VERY_HIGH: return R.string.ui_very_high;
             case PRE_LOW: return R.string.ui_soon_low;
             case PRE_HIGH: return R.string.ui_soon_high;
+            case FALLING: return R.string.ui_falling_fast;
+            case RISING: return R.string.ui_rising_fast;
+            case SENSOR_ENDS: return R.string.ui_sensor_ends;
             case AlarmKinds.REMINDER: return R.string.ui_reminders;
             default: return R.string.ui_new_value;
         }
@@ -66,6 +73,9 @@ final class Alarms {
             case VERY_HIGH: return R.string.ui_alarm_very_high;
             case PRE_LOW: return R.string.ui_alarm_soon_low;
             case PRE_HIGH: return R.string.ui_alarm_soon_high;
+            case FALLING: return R.string.ui_alarm_falling;
+            case RISING: return R.string.ui_alarm_rising;
+            case SENSOR_ENDS: return R.string.ui_alarm_sensor_ends;
             case AlarmKinds.REMINDER: return R.string.ui_alarm_reminder;
             default: return R.string.ui_new_value;
         }
@@ -85,9 +95,12 @@ final class Alarms {
             page.split(null, ui.str(name(kind)), ui.str(isHigh(kind) ? R.string.ui_above : R.string.ui_below, level),
                     () -> UiLink.alarmOn(kind), on -> UiLink.setAlarm(kind, on, UiLink.alarmLevel(kind)), () -> shell.open("alarm:" + kind));
         }
-        page.section(R.string.ui_signal);
+        page.section(R.string.ui_fast_changes);
+        for (final int kind : new int[]{FALLING, RISING}) extraRow(shell, page, kind, change(ui, kind, mmol));
+        page.section(R.string.ui_sensor);
         page.split(null, ui.str(R.string.ui_no_readings), ui.str(R.string.ui_after_minutes, UiLink.quietMinutes(LOSS)),
                 () -> UiLink.alarmOn(LOSS), on -> UiLink.setAlarm(LOSS, on, Float.NaN), () -> shell.open("alarm:" + LOSS));
+        extraRow(shell, page, SENSOR_ENDS, ui.str(R.string.ui_hours_before, ExtraAlarms.level(SENSOR_ENDS)));
         page.section(R.string.ui_day_and_night);
         final List<Integer> shown = profiles();
         String[] names = new String[shown.size()];
@@ -104,6 +117,14 @@ final class Alarms {
         page.section(0);
         page.nav(R.string.ui_more_alarm_options, ui.str(R.string.ui_more_alarm_options_sub), () -> UiLink.openAlarms(shell.act));
         return page;
+    }
+
+    private static void extraRow(Shell shell, Page page, int kind, String sub) {
+        page.split(null, shell.ui.str(name(kind)), sub, () -> UiLink.alarmOn(kind), on -> UiLink.setAlarm(kind, on, Float.NaN), () -> shell.open("alarm:" + kind));
+    }
+
+    private static String change(Ui ui, int kind, boolean mmol) {
+        return ui.str(R.string.ui_change_in_minutes, (kind == FALLING ? "\u2212" : "+") + GlucoseText.format(ExtraAlarms.level(kind), mmol), ExtraRules.PER_MINUTES);
     }
 
     /** Day and night, and the other profiles only when they are used. */
@@ -141,6 +162,26 @@ final class Alarms {
                     UiLink.setQuietMinutes(LOSS, Math.max(5, Math.min(240, onGrid(UiLink.quietMinutes(LOSS), 5, direction))));
                 }
             });
+        else if (kind == SENSOR_ENDS)
+            page.step(R.string.ui_before_end, null, new Page.Stepper() {
+                @Override public String text() {
+                    return ui.str(R.string.ui_hours, ExtraAlarms.level(SENSOR_ENDS));
+                }
+
+                @Override public void step(int direction) {
+                    ExtraAlarms.setLevel(SENSOR_ENDS, Math.max(2, Math.min(72, onGrid(ExtraAlarms.level(SENSOR_ENDS), 2, direction))));
+                }
+            });
+        else if (kind == FALLING || kind == RISING)
+            page.step(R.string.ui_change, ui.str(R.string.ui_change_text), new Page.Stepper() {
+                @Override public String text() {
+                    return change(ui, kind, mmol);
+                }
+
+                @Override public void step(int direction) {
+                    ExtraAlarms.setLevel(kind, Math.max(5, Math.min(40, onGrid(ExtraAlarms.level(kind), 5, direction))));
+                }
+            });
         else {
             boolean soon = kind == PRE_LOW || kind == PRE_HIGH;
             page.step(isHigh(kind) ? R.string.ui_above_label : R.string.ui_below_label,
@@ -156,25 +197,25 @@ final class Alarms {
                     });
         }
         page.section(R.string.ui_sound);
-        page.toggle(R.string.ui_play_sound, null, () -> Natives.alarmhassound(kind), on -> UiLink.setSound(kind, on));
+        page.toggle(R.string.ui_play_sound, null, () -> UiLink.sound(kind), on -> UiLink.setSound(kind, on));
         page.nav(null, ui.str(R.string.ui_sound), null, UiLink.ringName(shell.act, kind), () -> shell.open("sound:" + kind));
-        page.toggle(R.string.ui_ring_in_dnd, null, () -> Natives.getalarmdisturb(kind), on -> {
-            Natives.setalarmdisturb(kind, on);
+        page.toggle(R.string.ui_ring_in_dnd, null, () -> UiLink.disturb(kind), on -> {
+            UiLink.setDisturb(kind, on);
             if (on) shell.act.asknotificationAccess();
         });
         page.step(R.string.ui_ring_for, null, new Page.Stepper() {
             @Override public String text() {
-                int seconds = Natives.readalarmduration(kind);
+                int seconds = UiLink.duration(kind);
                 return seconds > MAX_SECONDS ? ui.str(R.string.ui_until_stopped) : ui.str(R.string.ui_seconds, seconds);
             }
 
             @Override public void step(int direction) {
-                int seconds = Natives.readalarmduration(kind);
+                int seconds = UiLink.duration(kind);
                 int next = seconds > MAX_SECONDS ? (direction > 0 ? ENDLESS : MAX_SECONDS) : onGrid(seconds, 10, direction);
-                Natives.writealarmduration(kind, next > MAX_SECONDS ? ENDLESS : Math.max(10, next));
+                UiLink.setDuration(kind, next > MAX_SECONDS ? ENDLESS : Math.max(10, next));
             }
         });
-        if (!loss)
+        if (!loss && kind != SENSOR_ENDS)
             page.step(R.string.ui_quiet_after, null, new Page.Stepper() {
                 @Override public String text() {
                     return ui.str(R.string.ui_minutes, UiLink.quietMinutes(kind));
@@ -185,9 +226,9 @@ final class Alarms {
                 }
             });
         page.section(R.string.ui_also);
-        page.toggle(R.string.ui_vibrate, null, () -> Natives.alarmhasvibration(kind), on -> UiLink.setVibrate(kind, on));
+        page.toggle(R.string.ui_vibrate, null, () -> UiLink.vibrate(kind), on -> UiLink.setVibrate(kind, on));
         if (UiLink.hasFlash(shell.act))
-            page.toggle(R.string.ui_flash, null, () -> Natives.alarmhasflash(kind), on -> UiLink.setFlash(kind, on));
+            page.toggle(R.string.ui_flash, null, () -> UiLink.flash(kind), on -> UiLink.setFlash(kind, on));
         page.section(0);
         page.action(R.string.ui_test_alarm, null, () -> shell.testAlarm(kind));
         return page;
@@ -199,12 +240,11 @@ final class Alarms {
 
     static Screen sound(final Shell shell, final int kind) {
         final Ui ui = shell.ui;
-        String ring = Natives.readring(kind);
-        boolean own = ring != null && !ring.isEmpty();
+        boolean own = !UiLink.ring(kind).isEmpty();
         Page page = new Page(shell, ui.str(R.string.ui_sound), true);
         page.section(0);
         page.radio(ui.str(R.string.ui_juggluco_sound), !own, () -> {
-            UiLink.setRing(kind, "", Natives.alarmhassound(kind), Natives.alarmhasflash(kind), Natives.alarmhasvibration(kind));
+            UiLink.setRing(kind, "", UiLink.sound(kind), UiLink.flash(kind), UiLink.vibrate(kind));
             shell.render();
         });
         if (own) page.radio(UiLink.ringName(shell.act, kind), true, () -> {});

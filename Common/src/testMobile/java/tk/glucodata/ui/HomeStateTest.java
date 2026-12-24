@@ -63,6 +63,17 @@ public class HomeStateTest {
         assertFalse(sensor(true, NOW, NOW + 10, NOW).expired(NOW));
     }
 
+    @Test public void countsTheDaysInUse() {
+        SensorState s = sensor(true, NOW - 5 * DAY - 60, NOW + 9 * DAY + 660, NOW);
+        assertEquals(14, s.daysTotal());
+        assertEquals(6, s.dayOfUse(NOW));
+        assertEquals(5 / 14f, s.partUsed(NOW), 0.01f);
+        assertEquals(1, s.dayOfUse(NOW - 5 * DAY));
+        assertEquals(14, s.dayOfUse(NOW + 20 * DAY));
+        assertEquals(1f, s.partUsed(NOW + 20 * DAY), 0f);
+        assertEquals(0f, SensorState.decode(null).partUsed(NOW), 0f);
+    }
+
     @Test public void namesEverySensorFamily() {
         assertEquals("Libre 3", SensorState.name(3));
         assertEquals("Libre 2", SensorState.name(2));

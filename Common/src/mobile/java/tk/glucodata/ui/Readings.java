@@ -197,12 +197,13 @@ public final class Readings {
         public final float[] percent = new float[5];
     }
 
-    public Summary summary(long start, long end, float low, float high) {
-        Summary s = new Summary();
-        int[] counts = new int[5];
+    /** Adds readings up to a summary. */
+    private static final class Adder {
+        final Summary s = new Summary();
+        final int[] counts = new int[5];
         double sum = 0, squares = 0;
-        for (int i = from(start); i < packed.length && time(i) <= end; i++) {
-            float v = mgdl(i);
+
+        void add(float v, float low, float high) {
             sum += v;
             squares += (double) v * v;
             s.count++;
@@ -211,14 +212,54 @@ public final class Readings {
                     : zone == Zone.LOW ? (v < Summary.VERY_LOW_BELOW ? Summary.VERY_LOW : Summary.LOW)
                     : v > Summary.VERY_HIGH_ABOVE ? Summary.VERY_HIGH : Summary.HIGH]++;
         }
-        if (s.count == 0) return s;
-        double mean = sum / s.count;
-        s.mean = (float) mean;
-        s.gmi = (float) (3.31 + 0.02392 * mean);
-        if (s.count > 1)
-            s.cv = (float) (100 * Math.sqrt(Math.max(0, (squares - s.count * mean * mean) / (s.count - 1))) / mean);
-        for (int i = 0; i < 5; i++) s.percent[i] = 100f * counts[i] / s.count;
-        return s;
+
+        Summary done() {
+            if (s.count == 0) return s;
+            double mean = sum / s.count;
+            s.mean = (float) mean;
+            s.gmi = (float) (3.31 + 0.02392 * mean);
+            if (s.count > 1)
+                s.cv = (float) (100 * Math.sqrt(Math.max(0, (squares - s.count * mean * mean) / (s.count - 1))) / mean);
+            for (int i = 0; i < 5; i++) s.percent[i] = 100f * counts[i] / s.count;
+            return s;
+        }
+    }
+
+    public Summary summary(long start, long end, float low, float high) {
+        Adder all = new Adder();
+        for (int i = from(start); i < packed.length && time(i) <= end; i++) all.add(mgdl(i), low, high);
+        return all.done();
+    }
+
+    private static int partOfDay(long sec, TimeZone zone, int parts) {
+        long local = sec + zone.getOffset(sec * 1000) / 1000;
+        return (int) (Math.floorMod(local, 86400L) * parts / 86400);
+    }
+
+    /** A summary for each equal part of the day, the first of which starts at midnight. */
+    public Summary[] byPartOfDay(long start, long end, float low, float high, TimeZone zone, int parts) {
+        Adder[] adders = new Adder[parts];
+        for (int p = 0; p < parts; p++) adders[p] = new Adder();
+        for (int i = from(start); i < packed.length && time(i) <= end; i++) adders[partOfDay(time(i), zone, parts)].add(mgdl(i), low, high);
+        Summary[] result = new Summary[parts];
+        for (int p = 0; p < parts; p++) result[p] = adders[p].done();
+        return result;
+    }
+
+    /** The part with the least time in range, or -1 when no part stands out by five percent. */
+    public static int weakestPart(Summary[] parts) {
+        int worst = -1;
+        float least = 101, next = 101;
+        for (int p = 0; p < parts.length; p++) {
+            if (parts[p].count == 0) continue;
+            float in = parts[p].percent[Summary.IN];
+            if (in < least) {
+                next = least;
+                least = in;
+                worst = p;
+            } else if (in < next) next = in;
+        }
+        return next <= 100 && next - least >= 5 ? worst : -1;
     }
 
     /** For each part of the day the 10th, 25th, 50th, 75th and 90th percentile, or NaN without readings. */
@@ -227,8 +268,7 @@ public final class Readings {
         int first = from(start), stop = from(end);
         int[] part = new int[Math.max(0, stop - first)];
         for (int i = first; i < stop; i++) {
-            long local = time(i) + zone.getOffset(time(i) * 1000) / 1000;
-            part[i - first] = (int) (Math.floorMod(local, 86400L) * parts / 86400);
+            part[i - first] = partOfDay(time(i), zone, parts);
             sizes[part[i - first]]++;
         }
         float[][] values = new float[parts][];

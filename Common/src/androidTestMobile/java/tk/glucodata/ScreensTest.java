@@ -133,9 +133,13 @@ public class ScreensTest {
         app.see("Average");
         app.see("GMI");
         app.tap("7 days");
-        app.see("Typical day");
+        app.scrollTo("Typical day");
         tk.glucodata.ui.Readings.Summary s = UiLink.mainReadings(now() - 7 * 86400, now()).summary(0, now(), 70, 180);
         app.see(Math.round(s.mean) + "");
+        app.scrollTo("In range by part of the day");
+        app.scrollTo("Night");
+        app.scrollTo("Evening");
+        app.screenshot("parts");
     }
 
     @Test public void searchFindsSettings() throws Exception {
@@ -289,9 +293,16 @@ public class ScreensTest {
         app.waitFor("portrait", () -> app.device.getDisplayHeight() > app.device.getDisplayWidth());
     }
 
+    @Test public void sensorPageShowsTheDaysUsed() throws Exception {
+        app.onUi(() -> { tk.glucodata.ui.TestDoor.open(MainActivity.thisone, "sensor"); return null; });
+        app.see("Days used");
+        app.see("Day 6 of 14");
+        app.screenshot("sensor");
+    }
+
     @Test public void everyPageCanBeMade() throws Exception {
         String[] pages = {PageStack.NOW, PageStack.HISTORY, PageStack.STATISTICS, PageStack.MORE, "alarms", "alarm:0", "alarm:1", "alarm:4", "alarm:5", "alarm:6",
-                "alarm:7", "alarm:8", "sound:0", "schedule", "reminders", "sensor", "newsensor", "calibration", "iob", "export", "find", "sharing", "aaps",
+                "alarm:7", "alarm:8", "alarm:9", "alarm:10", "alarm:11", "sound:0", "sound:9", "schedule", "reminders", "sensor", "newsensor", "calibration", "iob", "export", "find", "sharing", "aaps",
                 "nightscout", "webserver", "display", "floating", "talk", "help"};
         for (String page : pages) {
             app.onUi(() -> { tk.glucodata.ui.TestDoor.open(MainActivity.thisone, page); return null; });

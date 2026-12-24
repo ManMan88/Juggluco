@@ -112,8 +112,13 @@ final class App {
     /** Scrolls down until a text is on screen, away from the tabs. */
     UiObject2 scrollTo(String text) {
         for (int i = 0; i < 14; i++) {
-            UiObject2 found = device.findObject(exact(text));
-            if (found != null && found.getVisibleBounds().bottom < device.getDisplayHeight() * 0.86) return found;
+            try {
+                UiObject2 found = device.findObject(exact(text));
+                if (found != null && found.getVisibleBounds().bottom < device.getDisplayHeight() * 0.86) return found;
+            } catch (androidx.test.uiautomator.StaleObjectException e) {
+                // The page was made again because something arrived.
+                continue;
+            }
             swipe(0.72, 0.45);
         }
         return find(exact(text));

@@ -24,6 +24,7 @@ import android.widget.TextView;
 import java.util.List;
 import java.util.TimeZone;
 
+import tk.glucodata.AapsReceiver;
 import tk.glucodata.R;
 import tk.glucodata.UiLink;
 
@@ -119,12 +120,30 @@ final class HistoryScreen extends Page {
         graph.setContentDescription(ui.str(R.string.ui_graph_of, shell.longDate(start)));
         list.removeAllViews();
         List<UiLink.Entry> entries = shell.entries(start, end - 1, 1000);
-        if (entries.isEmpty()) {
+        List<AapsEntry> fromAaps = AapsReceiver.entries(start, end - 1, false, 1000);
+        int automatic = 0;
+        float sum = 0;
+        for (AapsEntry entry : AapsReceiver.entries(start, end - 1, true, 2000)) {
+            if (!entry.automatic) continue;
+            automatic++;
+            sum += entry.amount;
+        }
+        if (entries.isEmpty() && fromAaps.isEmpty() && automatic == 0) {
             TextView none = ui.text(ui.str(R.string.ui_no_entries), 15, Ui.REGULAR, ui.p.muted);
             none.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             none.setPadding(0, ui.dp(16), 0, 0);
             list.addView(none, Ui.wide());
         } else
-            list.addView(NowScreen.entryCard(shell, entries, false), Ui.wide());
+            showEntries(entries, fromAaps, automatic, sum);
+    }
+
+    private void showEntries(List<UiLink.Entry> entries, List<AapsEntry> fromAaps, int automatic, float sum) {
+        LinearLayout card = (LinearLayout) NowScreen.entryCard(shell, entries, fromAaps, Integer.MAX_VALUE, false);
+        if (automatic > 0) {
+            if (card.getChildCount() > 0) card.addView(ui.divider());
+            card.addView(NowScreen.row(shell, EntryKind.INSULIN, ui.str(R.string.ui_automatic_doses), ui.str(R.string.ui_aaps_times, automatic), 0,
+                    AmountInput.format(Math.round(sum * 100) / 100f) + " U", false), Ui.wide());
+        }
+        list.addView(card, Ui.wide());
     }
 }

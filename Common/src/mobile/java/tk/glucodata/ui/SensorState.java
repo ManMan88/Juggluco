@@ -41,6 +41,20 @@ public final class SensorState {
         return (int) Math.max(0, (end - now) / 86400);
     }
 
+    public int daysTotal() {
+        return (int) ((end - start) / 86400);
+    }
+
+    /** 1 on the first day, and never more than the number of days. */
+    public int dayOfUse(long now) {
+        return (int) Math.max(1, Math.min(daysTotal(), (now - start) / 86400 + 1));
+    }
+
+    /** From 0 for a new sensor to 1 at its end. */
+    public float partUsed(long now) {
+        return end <= start ? 0 : Math.max(0, Math.min(1, (now - start) / (float) (end - start)));
+    }
+
     public boolean expired(long now) {
         return end <= now;
     }

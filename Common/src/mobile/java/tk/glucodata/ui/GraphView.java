@@ -37,6 +37,7 @@ final class GraphView extends View {
     static final class Mark {
         final long time;
         final EntryKind kind;
+        /** Null for a small dose that AAPS gave by itself. */
         final String text;
 
         Mark(long time, EntryKind kind, String text) {
@@ -271,6 +272,11 @@ final class GraphView extends View {
             if (mark.time < start || mark.time > end) continue;
             int level = mark.kind == EntryKind.CARBS ? 1 : mark.kind == EntryKind.INSULIN ? 0 : 2;
             float x = x(mark.time), y = bottom - 6 * density - height * (0.5f + level * 1.35f);
+            if (mark.text == null) {
+                paint.setColor(p.markInk);
+                canvas.drawCircle(x, bottom - 4 * density, 2 * density, paint);
+                continue;
+            }
             if (dots) {
                 paint.setColor(p.markInk);
                 canvas.drawCircle(x, y, 4 * density, paint);

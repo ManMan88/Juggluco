@@ -26,6 +26,7 @@ import android.widget.TextView;
 import java.util.List;
 import java.util.TimeZone;
 
+import tk.glucodata.AapsReceiver;
 import tk.glucodata.R;
 import tk.glucodata.UiLink;
 import tk.glucodata.strGlucose;
@@ -148,6 +149,8 @@ final class SideScreen extends Screen implements GraphView.Mover {
         words.addView(ui.text(NowScreen.trendWords(ui, trend, recent), 15, Ui.BOLD, ui.p.ink), Ui.wrap());
         words.addView(ui.text(GlucoseText.unit(UiLink.mmol()) + ", " + shell.ago(last.time), 14, Ui.REGULAR, ui.p.muted),
                 ui.top(Ui.wrap(), 4));
+        String[] board = NowScreen.onBoard(AapsReceiver.board());
+        if (board != null) words.addView(ui.text(ui.str(R.string.ui_aaps_on_board, board[0], board[1]), 14, Ui.REGULAR, ui.p.muted), ui.top(Ui.wrap(), 4));
         row.addView(words, ui.start(Ui.wrap(), 12));
         return row;
     }

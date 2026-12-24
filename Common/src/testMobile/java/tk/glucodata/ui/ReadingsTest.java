@@ -152,6 +152,20 @@ public class ReadingsTest {
         assertEquals(4, history.outside(Readings.EMPTY, 600).size());
     }
 
+    @Test public void splitsTimeInRangeByPartOfTheDay() {
+        long h = 3600;
+        Readings r = Readings.decode(new long[]{pack(T0 + 2 * h, 1, 60), pack(T0 + 3 * h, 1, 100), pack(T0 + 86400 + h, 1, 100), pack(T0 + 86400 + 2 * h, 1, 100),
+                pack(T0 + 6 * h, 1, 100), pack(T0 + 18 * h, 1, 200), pack(T0 + 24 * h - 1, 1, 100)});
+        Readings.Summary[] parts = r.byPartOfDay(T0, T0 + 3 * 86400, 70, 180, UTC, 4);
+        assertEquals(75, parts[0].percent[Readings.Summary.IN], 0.01);
+        assertEquals(25, parts[0].percent[Readings.Summary.LOW], 0.01);
+        assertEquals(100, parts[1].percent[Readings.Summary.IN], 0.01);
+        assertEquals(0, parts[2].count);
+        assertEquals(50, parts[3].percent[Readings.Summary.HIGH], 0.01);
+        assertEquals(0, Readings.weakestPart(new Readings.Summary[]{parts[0], parts[1], parts[2]}));
+        assertEquals(-1, Readings.weakestPart(new Readings.Summary[]{parts[1], parts[1], parts[2]}));
+    }
+
     @Test public void nearestStaysWithinReach() {
         Readings r = every(300, 100, 110, 120);
         assertEquals(1, r.nearest(T0 + 320, 200));

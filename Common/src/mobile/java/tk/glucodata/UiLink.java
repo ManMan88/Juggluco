@@ -221,14 +221,19 @@ public static void stopAlarm() {
     Notify.stopalarm();
     }
 public static void snooze(int kind,int minutes) {
-    SuperGattCallback.snoozealarm(kind,minutes);
+    if(ExtraAlarms.isExtra(kind))
+        ExtraAlarms.snooze(kind,minutes);
+    else
+        SuperGattCallback.snoozealarm(kind,minutes);
     Notify.stopalarm();
     }
 public static boolean canSnooze(int kind) {
-    return AlarmKinds.silencedWith(kind).length>0;
+    return kind==AlarmKinds.FALLING||kind==AlarmKinds.RISING||AlarmKinds.silencedWith(kind).length>0;
     }
 
 public static boolean alarmOn(int kind) {
+    if(ExtraAlarms.isExtra(kind))
+        return ExtraAlarms.on(kind);
     switch(kind) {
         case AlarmKinds.LOW: return Natives.hasalarmlow();
         case AlarmKinds.HIGH: return Natives.hasalarmhigh();
@@ -254,6 +259,10 @@ public static float alarmLevel(int kind) {
     }
 /** Changes one alarm and keeps the others as they are. */
 public static void setAlarm(int kind,boolean on,float level) {
+    if(ExtraAlarms.isExtra(kind)) {
+        ExtraAlarms.setOn(kind,on);
+        return;
+        }
     if(kind<=AlarmKinds.LOSS) {
         Natives.setalarms(kind==AlarmKinds.LOW?level:Natives.alarmlow(),
             kind==AlarmKinds.HIGH?level:Natives.alarmhigh(),
@@ -275,10 +284,12 @@ public static void setAlarm(int kind,boolean on,float level) {
     }
 /** Minutes an alarm stays quiet after it rang; for loss of signal the minutes without readings. */
 public static int quietMinutes(int kind) {
-    return Natives.readalarmsuspension(kind);
+    return ExtraAlarms.isExtra(kind)?ExtraAlarms.quietMinutes(kind):Natives.readalarmsuspension(kind);
     }
 public static void setQuietMinutes(int kind,int minutes) {
-    if(kind==AlarmKinds.LOSS) {
+    if(ExtraAlarms.isExtra(kind))
+        ExtraAlarms.setQuietMinutes(kind,minutes);
+    else if(kind==AlarmKinds.LOSS) {
         if(minutes!=Natives.readalarmsuspension(kind)) {
             Natives.writealarmsuspension(kind,(short)minutes);
             if(SuperGattCallback.glucosealarms!=null)
@@ -288,24 +299,62 @@ public static void setQuietMinutes(int kind,int minutes) {
     else
         SuperGattCallback.writealarmsuspension(kind,(short)minutes);
     }
+public static String ring(int kind) {
+    final String uri=ExtraAlarms.isExtra(kind)?ExtraAlarms.ring(kind):Natives.readring(kind);
+    return uri==null?"":uri;
+    }
+public static boolean sound(int kind) {
+    return ExtraAlarms.isExtra(kind)?ExtraAlarms.sound(kind):Natives.alarmhassound(kind);
+    }
+public static boolean flash(int kind) {
+    return ExtraAlarms.isExtra(kind)?ExtraAlarms.flash(kind):Natives.alarmhasflash(kind);
+    }
+public static boolean vibrate(int kind) {
+    return ExtraAlarms.isExtra(kind)?ExtraAlarms.vibrate(kind):Natives.alarmhasvibration(kind);
+    }
+public static boolean disturb(int kind) {
+    return ExtraAlarms.isExtra(kind)?ExtraAlarms.disturb(kind):Natives.getalarmdisturb(kind);
+    }
+public static int duration(int kind) {
+    return ExtraAlarms.isExtra(kind)?ExtraAlarms.duration(kind):Natives.readalarmduration(kind);
+    }
 public static void setRing(int kind,String uri,boolean sound,boolean flash,boolean vibrate) {
+    if(ExtraAlarms.isExtra(kind)) {
+        ExtraAlarms.setRing(kind,uri==null?"":uri);
+        ExtraAlarms.setSound(kind,sound);
+        ExtraAlarms.setFlash(kind,flash);
+        ExtraAlarms.setVibrate(kind,vibrate);
+        return;
+        }
     Natives.writering(kind,uri==null?"":uri,sound,flash,vibrate);
     }
 public static void setSound(int kind,boolean val) {
-    setRing(kind,Natives.readring(kind),val,Natives.alarmhasflash(kind),Natives.alarmhasvibration(kind));
+    setRing(kind,ring(kind),val,flash(kind),vibrate(kind));
     }
 public static void setFlash(int kind,boolean val) {
-    setRing(kind,Natives.readring(kind),Natives.alarmhassound(kind),val,Natives.alarmhasvibration(kind));
+    setRing(kind,ring(kind),sound(kind),val,vibrate(kind));
     }
 public static void setVibrate(int kind,boolean val) {
-    setRing(kind,Natives.readring(kind),Natives.alarmhassound(kind),Natives.alarmhasflash(kind),val);
+    setRing(kind,ring(kind),sound(kind),flash(kind),val);
+    }
+public static void setDisturb(int kind,boolean val) {
+    if(ExtraAlarms.isExtra(kind))
+        ExtraAlarms.setDisturb(kind,val);
+    else
+        Natives.setalarmdisturb(kind,val);
+    }
+public static void setDuration(int kind,int seconds) {
+    if(ExtraAlarms.isExtra(kind))
+        ExtraAlarms.setDuration(kind,seconds);
+    else
+        Natives.writealarmduration(kind,seconds);
     }
 public static boolean hasFlash(MainActivity act) {
     return Flash.hasFlash(act);
     }
 public static String ringName(MainActivity act,int kind) {
-    final String uri=Natives.readring(kind);
-    if(uri==null||uri.isEmpty())
+    final String uri=ring(kind);
+    if(uri.isEmpty())
         return act.getString(R.string.ui_juggluco_sound);
     try {
         return Notify.mkrings(uri,kind).getTitle(act);
@@ -317,8 +366,7 @@ public static String ringName(MainActivity act,int kind) {
     }
 public static void testAlarm(int kind,int seconds) {
     try {
-        Notify.playring(Notify.mkrings(Natives.readring(kind),kind),seconds,Natives.alarmhassound(kind),Natives.alarmhasflash(kind),
-            Natives.alarmhasvibration(kind),Natives.getalarmdisturb(kind),kind);
+        Notify.playring(Notify.mkrings(ring(kind),kind),seconds,sound(kind),flash(kind),vibrate(kind),disturb(kind),kind);
         }
     catch(Throwable th) {
         Log.stack(LOG_ID,"testAlarm",th);
@@ -327,13 +375,14 @@ public static void testAlarm(int kind,int seconds) {
 static private class PickedRing extends RingTones {
     final private Runnable saved;
     PickedRing(int kind,Runnable saved) {
-        super(kind);
+        super(ExtraAlarms.isExtra(kind)?AlarmKinds.LOW:kind);
+        this.kind=kind;
         this.saved=saved;
         }
     @Override void setringer(int kind,String uri) {
         if(kind!=this.kind)
             return;
-        setRing(kind,uri,true,Natives.alarmhasflash(kind),Natives.alarmhasvibration(kind));
+        setRing(kind,uri,true,flash(kind),vibrate(kind));
         saved.run();
         }
     }

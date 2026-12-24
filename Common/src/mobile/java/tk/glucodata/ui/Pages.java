@@ -30,6 +30,7 @@ import android.widget.TextView;
 import java.util.List;
 import java.util.TimeZone;
 
+import tk.glucodata.AapsReceiver;
 import tk.glucodata.Applic;
 import tk.glucodata.BuildConfig;
 import tk.glucodata.Floating;
@@ -147,6 +148,7 @@ final class Pages {
             if (serial != null) page.info(R.string.ui_serial, serial);
             page.info(R.string.ui_started, shell.shortDate(sensor.start) + ", " + shell.clock(sensor.start));
             if (sensor.used) {
+                page.add(new DaysBar(shell.ui, sensor, now).view);
                 int days = sensor.daysLeft(now);
                 String left = sensor.expired(now) ? ui.str(R.string.ui_ended_on, shell.shortDate(sensor.end))
                         : days == 0 ? ui.str(R.string.ui_ends_at, shell.shortDate(sensor.end), shell.clock(sensor.end))
@@ -494,10 +496,21 @@ final class Pages {
                 shell.render();
             });
         });
-        page.section(R.string.ui_what_is_shared);
-        page.note(R.string.ui_aaps_shared);
         page.section(R.string.ui_in_aaps);
         page.note(R.string.ui_aaps_setup);
+        page.section(R.string.ui_from_aaps);
+        page.toggle(R.string.ui_show_aaps, ui.str(R.string.ui_show_aaps_sub), AapsReceiver::isOn, on -> {
+            AapsReceiver.setOn(on);
+            shell.render();
+        });
+        if (AapsReceiver.isOn()) {
+            AapsBoard board = AapsReceiver.board();
+            page.info(R.string.ui_on_board_received, board == null ? ui.str(R.string.ui_nothing_yet) : shell.ago(board.received / 1000));
+            List<AapsEntry> last = AapsReceiver.entries(0, Shell.now() + 86400, true, 1);
+            page.info(R.string.ui_last_aaps_entry, last.isEmpty() ? ui.str(R.string.ui_nothing_yet) : shell.ago(last.get(0).time));
+        }
+        page.note(R.string.ui_from_aaps_setup);
+        page.note(R.string.ui_from_aaps_text);
         page.section(R.string.ui_aaps_no_update);
         page.action(R.string.ui_send_again, null, () -> {
             long sent = SendLikexDrip.lasttime() / 1000;

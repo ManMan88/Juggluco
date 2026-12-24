@@ -36,6 +36,7 @@ import static tk.glucodata.ui.Readings.Summary.VERY_LOW;
 
 /** Time in range, averages and the typical day. */
 final class StatisticsScreen extends Page {
+    private static final int[] PARTS = {R.string.ui_part_night, R.string.ui_part_morning, R.string.ui_part_afternoon, R.string.ui_part_evening};
     private static final int[] DAYS = {7, 14, 30, 90};
     private final LinearLayout result;
     private int round = 0;
@@ -67,9 +68,10 @@ final class StatisticsScreen extends Page {
             try {
                 Readings readings = UiLink.mainReadings(start, now);
                 Readings.Summary summary = readings.summary(start, now, low, high);
+                Readings.Summary[] parts = readings.byPartOfDay(start, now, low, high, TimeZone.getDefault(), PARTS.length);
                 float[][] day = readings.typicalDay(start, now, TimeZone.getDefault(), 48);
                 shell.inFront(() -> {
-                    if (mine == round) show(summary, day, low, high);
+                    if (mine == round) show(summary, parts, day, low, high);
                 });
             } catch (Throwable th) {
                 tk.glucodata.Log.stack("Statistics", "work", th);
@@ -77,7 +79,7 @@ final class StatisticsScreen extends Page {
         });
     }
 
-    private void show(Readings.Summary s, float[][] day, float low, float high) {
+    private void show(Readings.Summary s, Readings.Summary[] parts, float[][] day, float low, float high) {
         result.removeAllViews();
         if (s.count == 0) {
             TextView none = ui.text(ui.str(R.string.ui_no_readings_in_period), 16, Ui.REGULAR, ui.p.muted);
@@ -92,6 +94,7 @@ final class StatisticsScreen extends Page {
         tile(tiles, R.string.ui_gmi, String.format(Locale.US, "%.1f%%", s.gmi));
         tile(tiles, R.string.ui_variability, Float.isNaN(s.cv) ? "-" : Math.round(s.cv) + "%");
         result.addView(tiles, ui.top(Ui.wide(), 14));
+        result.addView(partsOfDay(parts), ui.top(Ui.wide(), 14));
         LinearLayout card = ui.card();
         card.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(12));
         card.addView(ui.text(ui.str(R.string.ui_typical_day), 16, Ui.BOLD, ui.p.ink), Ui.wide());
@@ -103,6 +106,41 @@ final class StatisticsScreen extends Page {
         TextView words = ui.text(ui.str(R.string.ui_typical_day_text), 13, Ui.REGULAR, ui.p.muted);
         card.addView(words, ui.top(Ui.wide(), 8));
         result.addView(card, ui.top(Ui.wide(), 14));
+    }
+
+    /** Time in range for each quarter of the day, so that a difficult part stands out. */
+    private View partsOfDay(Readings.Summary[] parts) {
+        LinearLayout card = ui.card();
+        card.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(14));
+        card.addView(ui.text(ui.str(R.string.ui_in_range_by_part), 16, Ui.BOLD, ui.p.ink), Ui.wide());
+        int weakest = Readings.weakestPart(parts);
+        if (weakest >= 0) card.addView(ui.text(ui.str(R.string.ui_weakest_part, ui.str(PARTS[weakest])), 14, Ui.REGULAR, ui.p.muted), ui.top(Ui.wide(), 4));
+        int[] order = {VERY_LOW, LOW, IN, HIGH, VERY_HIGH}, colors = {ui.p.low, ui.p.lowSoft, ui.p.ok, ui.p.highSoft, ui.p.high};
+        int hours = 24 / parts.length;
+        for (int p = 0; p < parts.length; p++) {
+            Readings.Summary s = parts[p];
+            LinearLayout line = ui.row();
+            line.addView(ui.text(ui.str(PARTS[p]), 16, Ui.MEDIUM, ui.p.ink), Ui.wrap());
+            line.addView(ui.text(shell.wholeHour(p * hours) + " \u2013 " + shell.wholeHour((p + 1) * hours % 24), 13, Ui.REGULAR, ui.p.muted), ui.start(Ui.share(1), 8));
+            line.addView(ui.text(s.count == 0 ? "-" : percent(s.percent[IN]), 17, Ui.BOLD, p == weakest ? ui.p.high : ui.p.ink), Ui.wrap());
+            card.addView(line, ui.top(Ui.wide(), 14));
+            if (s.count == 0) continue;
+            LinearLayout bar = ui.row();
+            bar.setBackground(ui.shape(ui.p.surface, 5));
+            bar.setClipToOutline(true);
+            for (int i = 0; i < order.length; i++) {
+                if (s.percent[order[i]] <= 0) continue;
+                View part = new View(shell.act);
+                part.setBackgroundColor(colors[i]);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH_PARENT, Math.max(s.percent[order[i]], 0.8f));
+                if (bar.getChildCount() > 0) params.setMarginStart(ui.dp(2));
+                bar.addView(part, params);
+            }
+            card.addView(bar, ui.top(new LinearLayout.LayoutParams(MATCH_PARENT, ui.dp(10)), 6));
+            float low = s.percent[LOW] + s.percent[VERY_LOW], high = s.percent[HIGH] + s.percent[VERY_HIGH];
+            card.addView(ui.text(ui.str(R.string.ui_low_and_high, percent(low), percent(high)), 13, Ui.REGULAR, ui.p.muted), ui.top(Ui.wide(), 5));
+        }
+        return card;
     }
 
     private void tile(LinearLayout row, int name, String value) {

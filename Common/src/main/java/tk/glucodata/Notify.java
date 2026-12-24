@@ -135,12 +135,17 @@ static public String alarmtext(int kind) {
                 case 6-> R.string.veryhighglucose;
                 case 7-> R.string.prelowglucose;
                 case 8-> R.string.prehighglucose;
+                case AlarmKinds.FALLING-> R.string.fallingfastalarm;
+                case AlarmKinds.RISING-> R.string.risingfastalarm;
+                case AlarmKinds.SENSOR_ENDS-> R.string.sensorendsalarm;
                 default -> R.string.nothing;
                 });
         }
 //                                        0               1           2               3           4           5             6          7                    8
  //                                       low             high         avail       amount        loss        very low     very high   pre low           pre high
-static final private int[] defaults ={ R.raw.siren, R.raw.classic, R.raw.ghost, R.raw.nudge,R.raw.elves, R.raw.verylow, R.raw.veryhigh,R.raw.lowsoon, R.raw.highsoon};
+static final private int[] defaults ={ R.raw.siren, R.raw.classic, R.raw.ghost, R.raw.nudge,R.raw.elves, R.raw.verylow, R.raw.veryhigh,R.raw.lowsoon, R.raw.highsoon,
+//                                  falling fast, rising fast, sensor ends
+                                    R.raw.lowsoon, R.raw.highsoon, R.raw.nudge};
 
 
 
@@ -685,6 +690,17 @@ void overwriteglucose(int kind) {
         arrowplacelargenotification(kind,glvalue,message,sglucose,type,!alarm);
     }
 
+
+/** Rings an alarm that has its settings in Java. */
+    void extraalarm(int kind,float glvalue,String message,notGlucose sglucose,Ringtone ring,int duration,boolean sound,boolean flash,boolean vibrate,boolean disturb) {
+        showpopupalarm(message,true);
+        wasvalue=glvalue;
+        wasmessage=message;
+        wastype=GLUCOSEALARM;
+        makeseparatenotification(glvalue,message,sglucose,GLUCOSEALARM);
+        playringhier(ring,duration,sound,flash,vibrate,disturb,kind);
+        arrowplacelargenotification(kind,glvalue,message,sglucose,GLUCOSEALARM,false);
+    }
 
     private void lossofsignalalarm(int kind,int draw,String message,String type,boolean alarm) {
         {if(doLog) {Log.i(LOG_ID,"glucose alarm kind="+kind+" "+message+" alarm="+alarm);};};

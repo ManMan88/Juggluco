@@ -138,6 +138,22 @@
         </service>
 
 
+        <!-- Turned on with the setting that shows insulin and carbs from AAPS. -->
+        <receiver
+            android:name=".AapsReceiver"
+            android:enabled="false"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="info.nightscout.androidaps.status" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="info.nightscout.client.NEW_FOOD" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="info.nightscout.client.NEW_TREATMENT" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
