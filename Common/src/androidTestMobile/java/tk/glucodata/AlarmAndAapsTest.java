@@ -84,14 +84,18 @@ public class AlarmAndAapsTest {
         app.waitFor("alarm " + kind, () -> UiLink.ringing() == kind);
     }
 
+    private void waitQuiet() throws Exception {
+        app.waitFor("the alarm to stop", () -> !Natives.getisalarm());
+        assertEquals(-1, UiLink.ringing());
+    }
+
     @Test public void lowAlarmShowsABannerAndStops() throws Exception {
         send(62, -1.5f, 10);
         waitRinging(AlarmKinds.LOW);
         app.see("Low glucose alarm");
         app.screenshot("alarm");
         app.tap("Stop alarm");
-        assertEquals(-1, UiLink.ringing());
-        assertFalse(Natives.getisalarm());
+        waitQuiet();
         app.gone("Low glucose alarm");
     }
 
@@ -100,7 +104,7 @@ public class AlarmAndAapsTest {
         waitRinging(AlarmKinds.LOW);
         app.tap("Snooze 15 min");
         app.gone("Low glucose alarm");
-        assertFalse(Natives.getisalarm());
+        waitQuiet();
         long base = clock;
         clock = System.currentTimeMillis() / 1000;
         send(61, -0.5f, 10);
@@ -131,7 +135,7 @@ public class AlarmAndAapsTest {
         app.see("Stop alarm");
         app.device.setOrientationNatural();
         app.tap("Stop alarm");
-        assertFalse(Natives.getisalarm());
+        waitQuiet();
     }
 
     @Test public void alarmOverAnOlderScreenStillHasItsDialog() throws Exception {

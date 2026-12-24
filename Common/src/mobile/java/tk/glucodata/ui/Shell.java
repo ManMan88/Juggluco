@@ -128,7 +128,6 @@ public final class Shell extends FrameLayout {
         main = ui.column();
         banner = new FrameLayout(act);
         content = new FrameLayout(act);
-        main.addView(banner, Ui.wide());
         main.addView(content, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         addView(main, new LayoutParams(MATCH_PARENT, MATCH_PARENT));
         sheets = new FrameLayout(act);
@@ -156,6 +155,7 @@ public final class Shell extends FrameLayout {
             screen = Pages.failed(this);
         }
         content.addView(screen.view, new LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        placeBanner();
         final ScrollView now = findScroll(screen.view);
         if (now != null) {
             now.setTag(page);
@@ -177,6 +177,13 @@ public final class Shell extends FrameLayout {
         }
         applyInsets();
         mark = dataMark();
+    }
+
+    /** Below the header of a page, because the notification of the alarm covers the top of the screen for a while. */
+    private void placeBanner() {
+        Ui.clear(banner);
+        if (fullPage()) main.addView(banner, 0, Ui.wide());
+        else ((LinearLayout) screen.view).addView(banner, 1, Ui.wide());
     }
 
     private static ScrollView findScroll(View view) {
